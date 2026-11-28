@@ -1,9 +1,28 @@
+# Secrets and captured session state
 secrets.env
-apk/
-.venv/
-tools/
-*.log
-__pycache__/
-bundle/
 login_full.json
 devices.json
+snapshot.json
+tuyascan.json
+
+# Build / local dev
+.venv/
+apk/
+tools/
+bundle/
+*.log
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Claude Code / MCP local scratch
+.claude/
+.mcp.json

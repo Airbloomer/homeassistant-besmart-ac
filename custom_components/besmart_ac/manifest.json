@@ -1,0 +1,13 @@
+{
+  "domain": "besmart_ac",
+  "name": "BeSmart A/C Evo2",
+  "codeowners": ["@Airbloomer"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Airbloomer/homeassistant-besmart-ac",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Airbloomer/homeassistant-besmart-ac/issues",
+  "requirements": ["cryptography>=42.0.0", "tinytuya>=1.13.0"],
+  "version": "0.1.0"
+}

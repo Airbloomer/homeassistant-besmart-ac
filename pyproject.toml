@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "besmart-ac"
+version = "0.1.0"
+description = "Pure-Python client for BeSmart A/C Evo2 (Riello / Tuya OEM) — cloud auth + local LAN control."
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [{name = "Airbloomer"}]
+requires-python = ">=3.11"
+keywords = ["besmart", "riello", "tuya", "air-conditioner", "home-assistant", "iot"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    "cryptography>=42.0.0",
+    "tinytuya>=1.13.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Airbloomer/homeassistant-besmart-ac"
+Issues = "https://github.com/Airbloomer/homeassistant-besmart-ac/issues"
+
+[tool.setuptools]
+packages = ["besmart_ac"]
+package-dir = {"besmart_ac" = "custom_components/besmart_ac"}
+
+[tool.setuptools.package-data]
+besmart_ac = ["py.typed", "manifest.json", "strings.json", "translations/*.json"]
