@@ -1,56 +1,99 @@
-# BeSMART AC EVO2 — pure-Python Tuya mobile API client
+# BeSmart A/C Evo2 — Home Assistant + Python
 
-Interop client for the **BeSMART A/C EVO2** app (`com.besmartac.besmart`, a Tuya OEM
-app) hitting `a1.tuyaeu.com`, to read your **own** account's devices from Home Assistant.
-Everything below was reverse-engineered from the stock app and **validated against the
-live Tuya servers**.
+Local control for the **BeSmart A/C Evo2** air conditioner, a Tuya-based Wi-Fi A/C sold
+by Riello S.p.A. in Europe under the BeSmart brand (iOS app
+[id1594664026](https://apps.apple.com/app/id1594664026), Android
+`com.besmartac.besmart`).
 
-## The protocol (all verified)
+This repo is two things in one:
 
-Every request to `https://<dc>/api.json` (dc = `a1.tuyaeu.com` for EU):
+- **`besmart_ac/` Python package** — a pure-Python client that implements the Tuya
+  OEM mobile-app signature algorithm specific to this app build. Logs into the owner's
+  account and extracts each A/C's `localKey` — the one piece of state needed for 100%
+  local control over the LAN. No emulator, no Frida, no vendor cloud at runtime.
+- **`custom_components/besmart_ac/` Home Assistant integration** — adds each A/C as a
+  `climate` entity (mode, target temperature, fan speed, on/off), using the cloud only
+  for first-time device enumeration; every subsequent read and write is a direct LAN
+  call to the A/C.
 
-1. **Per-request content key** (AES-128):
-   `enc_key = HMAC_SHA256(key=requestId, msg=HMAC_KEY).hexdigest()[:16]`
-   (requestId is a cleartext param, so the server re-derives it — no handshake.)
-2. **Body encryption**: `ct = AES-128-GCM(enc_key, iv=12 random bytes, body_json)` (+16-byte tag)
-   `postData = base64(iv + ct)`
-3. **Signature**: `sign = HMAC_SHA256(HMAC_KEY, canonical)` where the canonical is the
-   sorted `key=value||…` string with `postData` replaced by `swap(md5(postData))`.
-   (`swap(s) = s[8:16]+s[0:8]+s[24:32]+s[16:24]`.)
-4. **Response**: `{"t","sign","result"}` where `result` is `base64(iv+ct)` decrypted with
-   the SAME `enc_key` (requestId-derived). AES-128-GCM.
+See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the signer, encrypted-channel and login
+details — all verified bit-for-bit against the stock app's traffic.
 
-`HMAC_KEY` (fixed per app build):
-`com.besmartac.besmart_<CERT upper-colon hex>_snfjurmnnd5jenqcrueuuffw9vx8vrud_<appSecret>`
-— captured directly from the native HMAC call; reproduces real signatures bit-for-bit.
+## Why
 
-## Login flow (validated)
+The BeSmart A/C app is a Tuya OEM reskin, but the account namespace is scoped to this
+specific app (credentials from the main Smart Life or Tuya apps don't work), and the
+app ID is not registered with Tuya's public IoT Platform — so the standard "sign up to
+tuya.com and link your account" HA integrations can't see these devices. This client
+talks to the same mobile endpoint the app itself uses.
 
-    token.get  (smartlife.m.user.username.token.get v2.0)
-      body {"countryCode","isUid":false,"username"} -> {pbKey, publicKey, exponent, token}
-    password.login (smartlife.m.user.email.password.login v3.0)
-      passwd = RSA_PKCS1v15(pbKey, md5(password).hexlower).hex()
-      body {"countryCode","email","ifencrypt":1,"options":"{\"group\": 1,\"mfaCode\": \"\"}","passwd","token"}
-      -> session (sid) on success
+## Installing — Home Assistant (HACS)
 
-`token.get` returns a real key/token live; the login structure is confirmed (a fake
-password yields `USER_PASSWD_WRONG`, i.e. the server decrypted+parsed it correctly).
+1. In HACS → Integrations → three-dot menu → **Custom repositories**.
+2. Add `https://github.com/Airbloomer/homeassistant-besmart-ac` with category
+   **Integration**.
+3. Install **BeSmart A/C Evo2**, restart Home Assistant.
+4. Settings → Devices & Services → **Add Integration** → BeSmart A/C Evo2.
+5. Enter the email + password of the account used in the BeSmart app, then pick an A/C.
+   Repeat the flow for each additional unit.
 
-## Files
-- `besmart_tuya_sign.py` — signer core (canonical + HMAC key + sign). Self-test passes.
-- `besmart_client.py`    — encrypted client: `token.get`, `email_password_login`.
-- `secrets.env`          — captured appId/appSecret/HMAC key (LOCAL ONLY, gitignored).
-- `SOLVED.md` / `FINDINGS.md` — the reverse-engineering trail.
+The password is used once to fetch device `localKey`s, then discarded; nothing ongoing
+reaches the cloud. The integration advertises itself as `local_polling` for that
+reason.
 
-## Usage
-    source .venv/bin/activate      # needs: cryptography
-    source secrets.env
-    python3 besmart_client.py token            # pre-login probe (no password)
-    BESMART_PASSWORD='…' python3 besmart_client.py login   # you run this; pw via env only
+## Installing — manual
 
-Credentials: `BESMART_PASSWORD` is read from the environment and never written to disk
-or logs. Run the authenticated `login` yourself.
+Copy `custom_components/besmart_ac/` into your HA config's `custom_components/`
+directory, install the Python requirements inside the HA environment
+(`pip install cryptography tinytuya`), and restart HA.
 
-## Status
-Signer + encrypted transport + token.get + login: **solved & validated**. Next: the
-post-login device-listing API (needs a logged-in `sid`).
+## Installing — Python library only
+
+```
+pip install besmart-ac    # once published to PyPI
+# or, from a clone:
+pip install .
+```
+
+Example:
+
+```python
+from besmart_ac import BeSmartCloud, BeSmartLAN, BeSmartClimate
+
+cloud = BeSmartCloud()
+cloud.login("me@example.com", "my-password", country_code="39")
+for d in cloud.devices():
+    print(d.name, d.dev_id, d.wan_ip, d.online)
+
+# Then, on the LAN:
+lan = BeSmartLAN(dev_id=d.dev_id, local_key=d.local_key, address="192.168.1.20")
+state = BeSmartClimate.from_dps(lan.status())
+print(state.power, state.mode, state.target_temp)
+lan.set_dps(BeSmartClimate.cmd_power(True) | BeSmartClimate.cmd_target_temp(22, "c"))
+```
+
+## Limitations and caveats
+
+- **EU only** right now. Only `a1.tuyaeu.com` is used; devices registered in other
+  regions won't be reachable until the datacenter list is extended (one-line change).
+- **Static HMAC key.** The signer uses constants extracted from the stock app build
+  (v3.0.0). If Riello / the OEM rotates the app's signing credentials, the signer
+  stops working for everyone until the keys are re-extracted.
+- **No MFA / SMS login flows yet** — only email + password.
+- **WAN IPs are not useful for LAN control.** The cloud returns the A/C's WAN IP (the
+  router's public address); the integration scans the local network on setup to find
+  each device's actual LAN IP, and rescans if it moves.
+
+## Credits
+
+Developed by reverse-engineering the stock Android app
+(`com.besmartac.besmart` v3.0.0), using
+[`jadx`](https://github.com/skylot/jadx) for Java decompilation and
+[Frida](https://frida.re/) for runtime capture of the native HMAC call. Local protocol
+code builds on [`tinytuya`](https://github.com/jasonacox/tinytuya).
+
+Not affiliated with Riello S.p.A. or Tuya Inc.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
