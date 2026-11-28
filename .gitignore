@@ -1,0 +1,9 @@
+secrets.env
+apk/
+.venv/
+tools/
+*.log
+__pycache__/
+bundle/
+login_full.json
+devices.json
